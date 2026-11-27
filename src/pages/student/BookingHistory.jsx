@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useAuth } from '../../context/AuthContext';
-import { bookingService, sortBookingsNewestFirst } from '../../services/bookingService';
+import { bookingService, sortBookingsNewestFirst, isBookingPaid } from '../../services/bookingService';
 import { Eye, SlidersHorizontal, XCircle, CreditCard, FileText, Trash2, CheckCircle, AlertCircle, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { PDFDownloadLink } from '@react-pdf/renderer';
@@ -520,7 +520,9 @@ export default function BookingHistory() {
                       </Link>
                     )}
                     
-                    {selectedBooking.bookingStatus !== 'CANCELLED' && !selectedBooking.approvalStatus?.includes('REJECTED') && (
+                    {isBookingPaid(selectedBooking) &&
+                      selectedBooking.bookingStatus !== 'CANCELLED' &&
+                      !selectedBooking.approvalStatus?.includes('REJECTED') && (
                       <PDFDownloadLink 
                         key={`modal_${selectedBooking.id}_${dbTimestamp ? dbTimestamp.getTime() : 'init'}`}
                         document={<GuestHouseApplicationPDF booking={selectedBooking} issueDateTime={dbTimestamp} />} 

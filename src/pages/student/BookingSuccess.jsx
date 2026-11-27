@@ -3,7 +3,7 @@ import { useState, useEffect } from 'react';
 import { CheckCircle, FileText, Coffee } from 'lucide-react';
 import { PDFDownloadLink } from '@react-pdf/renderer';
 import { GuestHouseApplicationPDF } from '../../components/pdf/GuestHouseApplicationPDF';
-import { bookingService } from '../../services/bookingService';
+import { bookingService, isBookingPaid } from '../../services/bookingService';
 import { mealService } from '../../services/mealService';
 import { useAuth } from '../../context/AuthContext';
 
@@ -68,10 +68,11 @@ export default function BookingSuccess() {
         setIsLoading(false);
       }
     } else {
-      if (!booking && ref) {
-        bookingService.getBookingById(ref)
+      const targetId = ref || state?.booking?.id;
+      if (targetId) {
+        bookingService.getBookingById(targetId)
           .then(data => {
-            setBooking(data);
+            if (data) setBooking(data);
             setIsLoading(false);
           })
           .catch(err => {
@@ -86,7 +87,7 @@ export default function BookingSuccess() {
     bookingService.getDatabaseTime().then(t => {
       if (t) setDbTimestamp(t);
     }).catch(err => console.warn("Failed to get DB time in BookingSuccess:", err));
-  }, [booking, meal, searchParams]);
+  }, [searchParams, state?.booking?.id, state?.meal]);
 
   if (isLoading) {
     return <div className="container text-center mt-12">Loading transaction details...</div>;
@@ -198,17 +199,27 @@ export default function BookingSuccess() {
           </div>
           
           <div className="flex flex-col sm:flex-row gap-4 justify-center items-center">
-            <PDFDownloadLink 
-              key={`${booking.id}_${dbTimestamp ? dbTimestamp.getTime() : 'init'}`}
-              document={<GuestHouseApplicationPDF booking={booking} issueDateTime={dbTimestamp} />} 
-              fileName={`booking_${booking.id}.pdf`}
-              className="btn btn-primary hover-scale w-full sm:w-auto flex items-center justify-center gap-2"
-              style={{ textDecoration: 'none' }}
-            >
-              {({ blob, url, loading, error }) => 
-                loading ? 'Generating PDF...' : <><FileText size={18} /> Download Application PDF</>
-              }
-            </PDFDownloadLink>
+            {isBookingPaid(booking) && booking.bookingStatus !== 'CANCELLED' ? (
+              <PDFDownloadLink 
+                key={`${booking.id}_${dbTimestamp ? dbTimestamp.getTime() : 'init'}`}
+                document={<GuestHouseApplicationPDF booking={booking} issueDateTime={dbTimestamp} />} 
+                fileName={`booking_${booking.id}.pdf`}
+                className="btn btn-primary hover-scale w-full sm:w-auto flex items-center justify-center gap-2"
+                style={{ textDecoration: 'none' }}
+              >
+                {({ loading }) => 
+                  loading ? 'Generating PDF...' : <><FileText size={18} /> Download Application PDF</>
+                }
+              </PDFDownloadLink>
+            ) : (
+              <button
+                type="button"
+                onClick={() => navigate(user?.role === 'teacher' ? '/teacher/payment' : '/student/payment')}
+                className="btn btn-success hover-scale w-full sm:w-auto"
+              >
+                Complete Payment to Download PDF
+              </button>
+            )}
             
             <button 
               type="button"

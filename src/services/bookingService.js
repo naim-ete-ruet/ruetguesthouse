@@ -83,6 +83,18 @@ const mapBookingToCamelCase = (b, guests = [], placementMap = {}) => {
 };
 
 /**
+ * Checks whether a booking's payment is completed (or zero-amount free booking).
+ * Prevents unpaid bookings from downloading the official Application PDF.
+ */
+export const isBookingPaid = (booking) => {
+  if (!booking) return false;
+  const pStatus = String(booking.paymentStatus || booking.payment_status || '').toUpperCase();
+  if (pStatus === 'PAID' || pStatus === 'COMPLETED') return true;
+  if (pStatus === 'REFUNDED') return false;
+  return Number(booking.totalAmount ?? booking.total_amount ?? 0) <= 0 && pStatus !== 'PENDING';
+};
+
+/**
  * Extracts numeric millisecond timestamp representing when booking was PLACED
  */
 export const getBookingPlacementTimestamp = (b) => {
@@ -240,6 +252,25 @@ export const bookingService = {
       console.error(error);
       throw new Error("Failed to fetch user bookings");
     }
+
+    // Synchronize payment_status with Supabase `payments` ledger table
+    try {
+      const { data: paidRows } = await supabase
+        .from('payments')
+        .select('booking_id, payment_status')
+        .eq('user_id', userId)
+        .in('payment_status', ['PAID', 'COMPLETED']);
+
+      if (Array.isArray(paidRows) && paidRows.length > 0 && Array.isArray(data)) {
+        const paidSet = new Set(paidRows.map(p => p.booking_id));
+        for (const b of data) {
+          if (paidSet.has(b.id) && !['PAID', 'COMPLETED', 'REFUNDED'].includes(String(b.payment_status || '').toUpperCase())) {
+            b.payment_status = 'COMPLETED';
+            supabase.from('bookings').update({ payment_status: 'COMPLETED' }).eq('id', b.id).then(() => {}).catch(() => {});
+          }
+        }
+      }
+    } catch {}
     
     // Filter out bookings that this user has deleted from their personal portal history
     const deletions = getCachedPortalDeletions();
