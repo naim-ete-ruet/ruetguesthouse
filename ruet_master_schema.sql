@@ -22,6 +22,9 @@
 DROP TABLE IF EXISTS public.booking_portal_deletions CASCADE;
 DROP TABLE IF EXISTS public.payments CASCADE;
 DROP TABLE IF EXISTS public.notifications CASCADE;
+DROP TABLE IF EXISTS public.guest_complaints CASCADE;
+DROP TABLE IF EXISTS public.teacher_complaints CASCADE;
+DROP TABLE IF EXISTS public.admin_complaints CASCADE;
 DROP TABLE IF EXISTS public.complaints CASCADE;
 DROP TABLE IF EXISTS public.meals CASCADE;
 DROP TABLE IF EXISTS public.guests CASCADE;
@@ -138,17 +141,86 @@ CREATE TABLE public.meals (
 );
 
 -- ------------------------------------------------------------------------------
--- Table 6: COMPLAINTS (Feedback and Grievances)
+-- Table 6: COMPLAINTS (Master Feedback and Grievances + 3 Portal Tables)
 -- ------------------------------------------------------------------------------
 CREATE TABLE public.complaints (
     id TEXT PRIMARY KEY,
     user_id TEXT REFERENCES public.users(id) ON DELETE SET NULL,
+    user_name TEXT,
+    user_role TEXT,
+    user_email TEXT,
+    user_mobile TEXT,
     booking_id TEXT,
+    room_number TEXT,
+    subject TEXT,
     category TEXT NOT NULL,
     description TEXT NOT NULL,
     status TEXT DEFAULT 'Open' CHECK (status IN ('Open', 'In Progress', 'Resolved', 'Closed')),
     priority TEXT DEFAULT 'Normal' CHECK (priority IN ('Low', 'Normal', 'High', 'Urgent')),
     admin_reply TEXT,
+    resolved_at TIMESTAMPTZ,
+    deleted_by_user BOOLEAN DEFAULT false,
+    deleted_by_admin BOOLEAN DEFAULT false,
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE public.guest_complaints (
+    id TEXT PRIMARY KEY,
+    user_id TEXT REFERENCES public.users(id) ON DELETE SET NULL,
+    user_name TEXT,
+    user_role TEXT DEFAULT 'student',
+    user_email TEXT,
+    user_mobile TEXT,
+    booking_id TEXT,
+    room_number TEXT,
+    subject TEXT,
+    category TEXT NOT NULL,
+    description TEXT NOT NULL,
+    status TEXT DEFAULT 'Open' CHECK (status IN ('Open', 'In Progress', 'Resolved', 'Closed')),
+    priority TEXT DEFAULT 'Normal' CHECK (priority IN ('Low', 'Normal', 'High', 'Urgent')),
+    admin_reply TEXT,
+    resolved_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE public.teacher_complaints (
+    id TEXT PRIMARY KEY,
+    user_id TEXT REFERENCES public.users(id) ON DELETE SET NULL,
+    user_name TEXT,
+    user_role TEXT DEFAULT 'teacher',
+    user_email TEXT,
+    user_mobile TEXT,
+    booking_id TEXT,
+    room_number TEXT,
+    subject TEXT,
+    category TEXT NOT NULL,
+    description TEXT NOT NULL,
+    status TEXT DEFAULT 'Open' CHECK (status IN ('Open', 'In Progress', 'Resolved', 'Closed')),
+    priority TEXT DEFAULT 'Normal' CHECK (priority IN ('Low', 'Normal', 'High', 'Urgent')),
+    admin_reply TEXT,
+    resolved_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE public.admin_complaints (
+    id TEXT PRIMARY KEY,
+    user_id TEXT REFERENCES public.users(id) ON DELETE SET NULL,
+    user_name TEXT,
+    user_role TEXT,
+    user_email TEXT,
+    user_mobile TEXT,
+    booking_id TEXT,
+    room_number TEXT,
+    subject TEXT,
+    category TEXT NOT NULL,
+    description TEXT NOT NULL,
+    status TEXT DEFAULT 'Open' CHECK (status IN ('Open', 'In Progress', 'Resolved', 'Closed')),
+    priority TEXT DEFAULT 'Normal' CHECK (priority IN ('Low', 'Normal', 'High', 'Urgent')),
+    admin_reply TEXT,
+    resolved_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ DEFAULT NOW(),
     updated_at TIMESTAMPTZ DEFAULT NOW()
 );
@@ -225,6 +297,9 @@ ALTER TABLE public.bookings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.guests ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.meals ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.complaints ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.guest_complaints ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.teacher_complaints ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.admin_complaints ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.notifications ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.payments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.booking_portal_deletions ENABLE ROW LEVEL SECURITY;
@@ -236,6 +311,9 @@ DROP POLICY IF EXISTS "Allow all operations on bookings" ON public.bookings;
 DROP POLICY IF EXISTS "Allow all operations on guests" ON public.guests;
 DROP POLICY IF EXISTS "Allow all operations on meals" ON public.meals;
 DROP POLICY IF EXISTS "Allow all operations on complaints" ON public.complaints;
+DROP POLICY IF EXISTS "Allow all operations on guest_complaints" ON public.guest_complaints;
+DROP POLICY IF EXISTS "Allow all operations on teacher_complaints" ON public.teacher_complaints;
+DROP POLICY IF EXISTS "Allow all operations on admin_complaints" ON public.admin_complaints;
 DROP POLICY IF EXISTS "Allow all operations on notifications" ON public.notifications;
 DROP POLICY IF EXISTS "Allow all operations on payments" ON public.payments;
 DROP POLICY IF EXISTS "Allow all operations on booking_portal_deletions" ON public.booking_portal_deletions;
@@ -258,6 +336,15 @@ ON public.meals FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
 
 CREATE POLICY "Allow all operations on complaints"
 ON public.complaints FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
+
+CREATE POLICY "Allow all operations on guest_complaints"
+ON public.guest_complaints FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
+
+CREATE POLICY "Allow all operations on teacher_complaints"
+ON public.teacher_complaints FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
+
+CREATE POLICY "Allow all operations on admin_complaints"
+ON public.admin_complaints FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
 
 CREATE POLICY "Allow all operations on notifications"
 ON public.notifications FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);

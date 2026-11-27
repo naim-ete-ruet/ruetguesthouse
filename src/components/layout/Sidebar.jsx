@@ -35,9 +35,9 @@ export default function Sidebar({ isOpen, closeSidebar }) {
           const allMeals = await mealService.getAllMeals();
           const pendingMeals = allMeals.some(m => m.status === 'PENDING');
 
-          const { complaintService } = await import('../../services/complaintService');
+          const { complaintService, normalizeComplaintStatus } = await import('../../services/complaintService');
           const allComplaints = await complaintService.getAllComplaints();
-          const pendingComplaints = allComplaints.some(c => c.status === 'Open');
+          const pendingComplaints = allComplaints.some(c => normalizeComplaintStatus(c.status) === 'Open');
 
           const payments = await paymentService.getAllPayments();
 
@@ -85,6 +85,7 @@ export default function Sidebar({ isOpen, closeSidebar }) {
     window.addEventListener('notificationsChanged', fetchIndicators);
     window.addEventListener('paymentsChanged', fetchIndicators);
     window.addEventListener('bookingsChanged', fetchIndicators);
+    window.addEventListener('complaintsChanged', fetchIndicators);
 
     const interval = setInterval(fetchIndicators, 30000);
     return () => {
@@ -93,6 +94,7 @@ export default function Sidebar({ isOpen, closeSidebar }) {
       window.removeEventListener('notificationsChanged', fetchIndicators);
       window.removeEventListener('paymentsChanged', fetchIndicators);
       window.removeEventListener('bookingsChanged', fetchIndicators);
+      window.removeEventListener('complaintsChanged', fetchIndicators);
     };
   }, [user, location.pathname]);
 

@@ -1412,6 +1412,177 @@ app.post('/api/email/admin-rejection-notice', async (req, res) => {
 });
 
 // ============================================================================
+// 6d. Complaint Resolved Email Endpoint (Admin resolves complaint -> Complainant)
+// ============================================================================
+app.post('/api/email/complaint-resolved', async (req, res) => {
+  let {
+    complaintId,
+    userId,
+    userName,
+    userEmail,
+    userRole,
+    bookingId,
+    roomNumber,
+    subject,
+    description,
+    adminReply,
+    resolvedAt
+  } = req.body;
+
+  if (!complaintId) {
+    return res.status(400).json({ error: 'complaintId is required' });
+  }
+
+  // Resolve missing complainant/complaint metadata from Supabase tables if needed
+  if (!userEmail || !userName || !subject) {
+    try {
+      const candidateTables = ['admin_complaints', 'guest_complaints', 'teacher_complaints', 'complaints'];
+      for (const tbl of candidateTables) {
+        const { data: comp, error: cErr } = await supabase
+          .from(tbl)
+          .select('*')
+          .eq('id', complaintId)
+          .maybeSingle();
+
+        if (!cErr && comp) {
+          userId = userId || comp.user_id;
+          userName = userName || comp.user_name;
+          userRole = userRole || comp.user_role;
+          userEmail = userEmail || comp.user_email;
+          bookingId = bookingId || comp.booking_id;
+          roomNumber = roomNumber || comp.room_number;
+          subject = subject || comp.subject || comp.category;
+          description = description || comp.description;
+          adminReply = adminReply || comp.admin_reply;
+          break;
+        }
+      }
+
+      if (userId && (!userEmail || !userName || !userRole)) {
+        const { data: usr } = await supabase
+          .from('users')
+          .select('name, email, role')
+          .eq('id', userId)
+          .maybeSingle();
+        if (usr) {
+          userEmail = userEmail || usr.email;
+          userName = userName || usr.name;
+          userRole = userRole || usr.role;
+        }
+      }
+
+      if (bookingId && bookingId !== 'GENERAL' && !roomNumber) {
+        const { data: bkg } = await supabase
+          .from('bookings')
+          .select('assigned_room, applicant_name')
+          .eq('id', bookingId)
+          .maybeSingle();
+        if (bkg) {
+          roomNumber = roomNumber || bkg.assigned_room;
+          userName = userName || bkg.applicant_name;
+        }
+      }
+    } catch (lookupErr) {
+      console.warn('[complaint-resolved] Lookup fallback error:', lookupErr.message);
+    }
+  }
+
+  if (!userEmail) {
+    return res.status(400).json({ error: 'Complainant email address could not be resolved' });
+  }
+
+  const clientOrigin = resolveOrigin(req);
+  const rolePath = userRole === 'teacher' ? 'teacher' : 'student';
+  const portalUrl = `${clientOrigin}/${rolePath}/complaints`;
+  const roomDisplay = roomNumber && roomNumber !== 'N/A'
+    ? (String(roomNumber).toLowerCase().startsWith('room') ? roomNumber : `Room ${roomNumber}`)
+    : 'N/A';
+  const resolvedDateStr = resolvedAt
+    ? new Date(resolvedAt).toLocaleString()
+    : new Date().toLocaleString();
+
+  const emailSubject = formatEmailSubject(`Complaint Resolved (#${complaintId}): ${subject || 'Guest House Support'}`, clientOrigin);
+  const text = `Dear ${userName || 'Guest'},\n\nYour complaint submitted to RUET Guest House Administration has been marked as RESOLVED.\n\nComplaint Summary:\n- Complaint ID: ${complaintId}\n- Subject: ${subject || 'Complaint'}\n- Booking / Room: ${bookingId || 'N/A'} (${roomDisplay})\n- Status: Resolved\n- Resolved At: ${resolvedDateStr}\n\nAdmin Resolution / Reply:\n${adminReply || 'Your issue has been addressed by the Guest House Administration.'}\n\nYou can view full details in your portal:\n${portalUrl}\n\nThank you,\nRUET Guest House Management\nRajshahi University of Engineering & Technology`;
+
+  const html = `
+    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 28px; border: 1px solid #e5e7eb; border-radius: 12px; background-color: #ffffff; color: #1f2937;">
+      <div style="text-align: center; margin-bottom: 22px;">
+        <h2 style="color: #1e3a8a; margin: 0; font-size: 24px; font-weight: 700;">RUET Guest House</h2>
+        <p style="color: #6b7280; font-size: 13px; margin: 4px 0 0 0;">Rajshahi University of Engineering & Technology</p>
+        ${getEmailEnvBadge(clientOrigin)}
+      </div>
+
+      <div style="background-color: #ecfdf5; border-left: 4px solid #10b981; padding: 16px; border-radius: 6px; margin-bottom: 22px;">
+        <h3 style="margin: 0; color: #065f46; font-size: 16px; font-weight: 600;">Complaint Resolved</h3>
+        <p style="margin: 4px 0 0; color: #047857; font-size: 13px;">Guest House Administration has reviewed and resolved your complaint.</p>
+      </div>
+
+      <p style="font-size: 14px; line-height: 1.6; color: #374151;">Dear <strong>${userName || 'Guest'}</strong>,</p>
+      <p style="font-size: 14px; line-height: 1.6; color: #4b5563;">
+        We are writing to let you know that your complaint <strong>#${complaintId}</strong> has been officially resolved.
+      </p>
+
+      <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 18px; margin: 20px 0;">
+        <h4 style="margin: 0 0 12px 0; font-size: 14px; color: #1e293b; border-bottom: 1px solid #e2e8f0; padding-bottom: 8px;">Complaint Details</h4>
+        <table style="width: 100%; font-size: 13px; color: #475569; border-collapse: collapse;">
+          <tr>
+            <td style="padding: 6px 0; color: #64748b;">Complaint ID:</td>
+            <td style="padding: 6px 0; font-weight: 700; color: #4f46e5; text-align: right;">${complaintId}</td>
+          </tr>
+          <tr>
+            <td style="padding: 6px 0; color: #64748b;">Subject:</td>
+            <td style="padding: 6px 0; font-weight: 600; color: #1e293b; text-align: right;">${subject || 'Complaint'}</td>
+          </tr>
+          <tr>
+            <td style="padding: 6px 0; color: #64748b;">Room / Booking:</td>
+            <td style="padding: 6px 0; font-weight: 600; text-align: right;">${roomDisplay}${bookingId && bookingId !== 'GENERAL' ? ` (${bookingId})` : ''}</td>
+          </tr>
+          <tr>
+            <td style="padding: 6px 0; color: #64748b;">Status:</td>
+            <td style="padding: 6px 0; font-weight: 700; color: #10b981; text-align: right;">Resolved</td>
+          </tr>
+          <tr>
+            <td style="padding: 6px 0; color: #64748b;">Resolved At:</td>
+            <td style="padding: 6px 0; text-align: right;">${resolvedDateStr}</td>
+          </tr>
+        </table>
+      </div>
+
+      ${description ? `
+      <div style="background-color: #f9fafb; border: 1px solid #e5e7eb; border-radius: 8px; padding: 14px; margin-bottom: 16px;">
+        <div style="font-size: 11px; font-weight: 700; color: #6b7280; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px;">Your Original Complaint</div>
+        <p style="margin: 0; font-size: 13px; color: #374151; line-height: 1.5;">${description}</p>
+      </div>` : ''}
+
+      <div style="background-color: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 8px; padding: 16px; margin-bottom: 22px;">
+        <div style="font-size: 11px; font-weight: 700; color: #166534; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px;">Administration Resolution / Reply</div>
+        <p style="margin: 0; font-size: 14px; color: #14532d; line-height: 1.6; white-space: pre-wrap;">${adminReply || 'Your issue has been resolved by the Guest House Administration.'}</p>
+      </div>
+
+      <div style="text-align: center; margin: 26px 0;">
+        <a href="${portalUrl}" style="display: inline-block; padding: 12px 30px; background-color: #4f46e5; color: #ffffff; text-decoration: none; border-radius: 8px; font-weight: 600; font-size: 14px;">
+          View in Portal
+        </a>
+      </div>
+
+      <hr style="border: none; border-top: 1px solid #e5e7eb; margin: 24px 0;" />
+      <p style="color: #9ca3af; font-size: 11px; margin: 0; text-align: center; line-height: 1.5;">
+        RUET Guest House • Rajshahi University of Engineering & Technology<br/>
+        Official Sender: workmail.naim@gmail.com
+      </p>
+    </div>
+  `;
+
+  try {
+    const result = await sendUnifiedEmail({ to: userEmail, subject: emailSubject, text, html });
+    res.json({ success: true, provider: result.provider, message: `Complaint resolution email sent to ${userEmail}` });
+  } catch (err) {
+    console.error('[complaint-resolved error]:', err.message);
+    res.status(500).json({ error: 'Failed to send complaint resolution email' });
+  }
+});
+
+// ============================================================================
 // 6c. Payment Expired Notice Endpoint (Payment window elapsed -> Guest)
 // ============================================================================
 app.post('/api/email/payment-expired-notice', async (req, res) => {
@@ -1518,6 +1689,26 @@ const loadPayments = () => inMemoryPayments;
 const savePayments = (data) => { inMemoryPayments = data; };
 
 const PORTAL_DELETIONS_FILE = path.join(__dirname, 'portal_deletions.json');
+const COMPLAINT_DELETIONS_FILE = path.join(__dirname, 'complaint_deletions.json');
+
+const loadComplaintDeletions = () => {
+  try {
+    if (fs.existsSync(COMPLAINT_DELETIONS_FILE)) {
+      return JSON.parse(fs.readFileSync(COMPLAINT_DELETIONS_FILE, 'utf8'));
+    }
+  } catch (err) {
+    console.error("Error reading complaint_deletions.json:", err);
+  }
+  return { student: {}, admin: [], teacher: {} };
+};
+
+const saveComplaintDeletions = (data) => {
+  try {
+    fs.writeFileSync(COMPLAINT_DELETIONS_FILE, JSON.stringify(data, null, 2), 'utf8');
+  } catch (err) {
+    console.error("Error saving complaint_deletions.json:", err);
+  }
+};
 
 const loadPortalDeletions = () => {
   try {
@@ -2805,6 +2996,39 @@ app.post('/api/bookings/portal-delete', async (req, res) => {
   } catch (err) {
     console.error("Error in portal-delete:", err);
     res.status(500).json({ error: 'Failed to record portal deletion' });
+  }
+});
+
+// 6. Complaint portal-specific deletion fallback (Guest / Teacher / Admin)
+app.get('/api/complaints/portal-deletions', (req, res) => {
+  try {
+    res.json(loadComplaintDeletions());
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to load complaint portal deletions' });
+  }
+});
+
+app.post('/api/complaints/portal-delete', (req, res) => {
+  try {
+    const { complaintId, portal, userId } = req.body;
+    if (!complaintId || !portal) {
+      return res.status(400).json({ error: 'complaintId and portal are required' });
+    }
+    const deletions = loadComplaintDeletions();
+    if (portal === 'admin') {
+      if (!Array.isArray(deletions.admin)) deletions.admin = [];
+      if (!deletions.admin.includes(complaintId)) deletions.admin.push(complaintId);
+    } else {
+      const roleKey = portal === 'teacher' ? 'teacher' : 'student';
+      if (!deletions[roleKey] || typeof deletions[roleKey] !== 'object') deletions[roleKey] = {};
+      const key = userId || 'default';
+      if (!Array.isArray(deletions[roleKey][key])) deletions[roleKey][key] = [];
+      if (!deletions[roleKey][key].includes(complaintId)) deletions[roleKey][key].push(complaintId);
+    }
+    saveComplaintDeletions(deletions);
+    res.json({ success: true, deletions });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to record complaint portal deletion' });
   }
 });
 
